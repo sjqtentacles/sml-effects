@@ -21,7 +21,7 @@ struct
     | Ask    of int -> 'a comp
     | Tell   of string * (unit -> 'a comp)
     | Throw  of string
-    | Fail                                          (* no choices left *)
+    | Fail                       (* chooseList []: a throw that runNondetThrow prunes *)
     | Choose of 'a comp * 'a comp
 
   (* ---- monadic core ---- *)
@@ -43,6 +43,9 @@ struct
 
   fun seq [] = Pure []
     | seq (c :: cs) = bind c (fn x => bind (seq cs) (fn xs => Pure (x :: xs)))
+
+  (* What `catch` and `runExcept` report for `Fail`. *)
+  val noChoices = "chooseList: no choices"
 
   (* ---- operations ---- *)
   val get = Get Pure
@@ -97,7 +100,7 @@ struct
     let
       fun go (Pure a) = Pure (Success a)
         | go (Throw e) = Pure (Failure e)
-        | go Fail = Fail
+        | go Fail = Pure (Failure noChoices)
         | go (Get f) = Get (fn s => go (f s))
         | go (Put (s, f)) = Put (s, fn () => go (f ()))
         | go (Ask f) = Ask (fn e => go (f e))
@@ -105,11 +108,12 @@ struct
         | go (Choose (a, b)) = Choose (go a, go b)
     in go comp end
 
-  fun runNondet comp =
+  (* `onThrow e` is what a branch ending in `throw e` becomes. *)
+  fun nondetWith onThrow comp =
     let
       fun go (Pure a) = Pure [a]
         | go Fail = Pure []
-        | go (Throw e) = Throw e
+        | go (Throw e) = onThrow e
         | go (Choose (a, b)) =
             bind (go a) (fn xs => bind (go b) (fn ys => Pure (xs @ ys)))
         | go (Get f) = Get (fn s => go (f s))
@@ -118,11 +122,14 @@ struct
         | go (Tell (w, f)) = Tell (w, fn () => go (f ()))
     in go comp end
 
+  fun runNondet comp = nondetWith (fn _ => Pure []) comp
+  fun runNondetThrow comp = nondetWith Throw comp
+
   fun catch comp handler =
     let
       fun go (Pure a) = Pure a
         | go (Throw e) = handler e
-        | go Fail = Fail
+        | go Fail = handler noChoices
         | go (Get f) = Get (fn s => go (f s))
         | go (Put (s, f)) = Put (s, fn () => go (f ()))
         | go (Ask f) = Ask (fn e => go (f e))

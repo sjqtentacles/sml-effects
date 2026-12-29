@@ -38,14 +38,19 @@ sig
   val tell       : string -> unit comp              (* Writer *)
   val throw      : string -> 'a comp                (* Exception *)
   val choose     : 'a comp * 'a comp -> 'a comp     (* Nondeterminism *)
-  val chooseList : 'a list -> 'a comp              (* [] = no result: prunes the branch *)
+  val chooseList : 'a list -> 'a comp              (* [] throws, and so prunes the branch *)
 
-  (* ---- handlers (each eliminates one effect, forwards the others) ---- *)
+  (* ---- handlers (each eliminates one effect, forwards the others,
+     except that runNondet also eliminates throw) ---- *)
   val runState  : int -> 'a comp -> ('a * int) comp
   val runReader : int -> 'a comp -> 'a comp
   val runWriter : 'a comp -> ('a * string list) comp
   val runExcept : 'a comp -> 'a outcome comp
-  val runNondet : 'a comp -> 'a list comp           (* forwards throw: use runExcept too *)
+  (* A branch that throws gives no result; its message is dropped. *)
+  val runNondet : 'a comp -> 'a list comp
+  (* The same, but throw is forwarded, so an outer runExcept reports it as a
+     failure of the whole search. Only chooseList [] prunes a branch. *)
+  val runNondetThrow : 'a comp -> 'a list comp
   val catch     : 'a comp -> (string -> 'a comp) -> 'a comp
   val run       : 'a comp -> 'a                     (* extract a fully-handled comp *)
 

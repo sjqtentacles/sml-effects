@@ -23,7 +23,7 @@ datatype 'a comp =
   | Tell   of string * (unit -> 'a comp)  (* Writer *)
   | Throw  of string                      (* Exception *)
   | Choose of 'a comp * 'a comp           (* Nondeterminism *)
-  | Fail                                  (* no choices left *)
+  | Fail                                  (* chooseList [] *)
 ```
 
 `bind` grafts a continuation onto every leaf, so building a program never
@@ -39,10 +39,13 @@ run (runWriter (runState 0 program))    (* peel State, then Writer, then extract
 Because each handler forwards the effects it does not handle, the **order** in
 which you stack them is meaningful — for instance, whether mutable state set
 before a `throw` survives the exception depends on which of `runState` /
-`runExcept` is on the inside (see the demo). Likewise with `choose`:
-`runExcept` inside `runNondet` records a failure per branch, while `runNondet`
-inside `runExcept` turns any `throw` into a failure of the whole search. To
-prune just one branch, use `chooseList []`.
+`runExcept` is on the inside (see the demo).
+
+`runNondet` is the exception to forwarding: it treats a `throw` as a branch
+with no result and drops the message. To keep the message, either put
+`runExcept` inside it, which records one outcome per branch, or use
+`runNondetThrow` inside `runExcept`, which turns any `throw` into a failure of
+the whole search and prunes only on `chooseList []`.
 
 > This is the CPS/free emulation of effects: there is no native `effect`
 > keyword or delimited-continuation primitive in SML, so the continuation is
@@ -76,12 +79,14 @@ structure Effects : sig
   val choose     : 'a comp * 'a comp -> 'a comp
   val chooseList : 'a list -> 'a comp
 
-  (* handlers: each eliminates one effect and forwards the rest *)
+  (* handlers: each eliminates one effect and forwards the rest
+     (runNondet also eliminates throw) *)
   val runState  : int -> 'a comp -> ('a * int) comp
   val runReader : int -> 'a comp -> 'a comp
   val runWriter : 'a comp -> ('a * string list) comp
   val runExcept : 'a comp -> 'a outcome comp
   val runNondet : 'a comp -> 'a list comp
+  val runNondetThrow : 'a comp -> 'a list comp   (* forwards throw *)
   val catch     : 'a comp -> (string -> 'a comp) -> 'a comp
   val run       : 'a comp -> 'a
 
@@ -179,19 +184,19 @@ examples/
   demo.sml       State/Reader/Writer/Exception/Nondet walkthrough
 test/
   harness.sml    shared assertion harness
-  test.sml       per-effect + combined + handler-order vectors (48 checks)
+  test.sml       per-effect + combined + handler-order vectors (50 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-48 deterministic checks: a State counter program (`eval`/`exec`/`runStatePure`
+50 deterministic checks: a State counter program (`eval`/`exec`/`runStatePure`
 and `>>=` threading), Reader env injection, Writer log accumulation, Exception
 `throw`/`catch` short-circuiting, and Nondeterminism enumeration (cartesian
-products, branch pruning by `chooseList []`); plus combined programs
-(State+Writer, Reader+State, Exception+Nondeterminism) and the handler-order semantics that decide whether state set
-before a `throw` survives. Run `make all-tests` to verify identical output
+products, branch pruning by `throw` and `chooseList []`); plus combined programs
+(State+Writer, Reader+State, Exception+Nondeterminism) and the handler-order
+semantics that decide whether state set before a `throw` survives. Run `make all-tests` to verify identical output
 under both compilers.
 
 ## License
