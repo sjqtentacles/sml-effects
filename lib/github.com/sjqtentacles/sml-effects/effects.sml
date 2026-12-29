@@ -21,6 +21,7 @@ struct
     | Ask    of int -> 'a comp
     | Tell   of string * (unit -> 'a comp)
     | Throw  of string
+    | Fail                                          (* no choices left *)
     | Choose of 'a comp * 'a comp
 
   (* ---- monadic core ---- *)
@@ -32,6 +33,7 @@ struct
     | bind (Ask f) k = Ask (fn e => bind (f e) k)
     | bind (Tell (w, f)) k = Tell (w, fn () => bind (f ()) k)
     | bind (Throw e) _ = Throw e
+    | bind Fail _ = Fail
     | bind (Choose (a, b)) k = Choose (bind a k, bind b k)
 
   infix 1 >>=
@@ -50,7 +52,7 @@ struct
   fun tell w = Tell (w, Pure)
   fun throw e = Throw e
   fun choose (a, b) = Choose (a, b)
-  fun chooseList [] = Throw "chooseList: no choices"
+  fun chooseList [] = Fail
     | chooseList [x] = Pure x
     | chooseList (x :: xs) = Choose (Pure x, chooseList xs)
 
@@ -63,6 +65,7 @@ struct
         | go s (Ask f) = Ask (fn e => go s (f e))
         | go s (Tell (w, f)) = Tell (w, fn () => go s (f ()))
         | go _ (Throw e) = Throw e
+        | go _ Fail = Fail
         | go s (Choose (a, b)) = Choose (go s a, go s b)
     in go s0 comp end
 
@@ -74,6 +77,7 @@ struct
         | go (Ask f) = go (f e)
         | go (Tell (w, f)) = Tell (w, fn () => go (f ()))
         | go (Throw x) = Throw x
+        | go Fail = Fail
         | go (Choose (a, b)) = Choose (go a, go b)
     in go comp end
 
@@ -85,6 +89,7 @@ struct
         | go acc (Ask f) = Ask (fn e => go acc (f e))
         | go acc (Tell (w, f)) = go (w :: acc) (f ())
         | go _ (Throw x) = Throw x
+        | go _ Fail = Fail
         | go acc (Choose (a, b)) = Choose (go acc a, go acc b)
     in go [] comp end
 
@@ -92,6 +97,7 @@ struct
     let
       fun go (Pure a) = Pure (Success a)
         | go (Throw e) = Pure (Failure e)
+        | go Fail = Fail
         | go (Get f) = Get (fn s => go (f s))
         | go (Put (s, f)) = Put (s, fn () => go (f ()))
         | go (Ask f) = Ask (fn e => go (f e))
@@ -102,7 +108,8 @@ struct
   fun runNondet comp =
     let
       fun go (Pure a) = Pure [a]
-        | go (Throw _) = Pure []
+        | go Fail = Pure []
+        | go (Throw e) = Throw e
         | go (Choose (a, b)) =
             bind (go a) (fn xs => bind (go b) (fn ys => Pure (xs @ ys)))
         | go (Get f) = Get (fn s => go (f s))
@@ -115,6 +122,7 @@ struct
     let
       fun go (Pure a) = Pure a
         | go (Throw e) = handler e
+        | go Fail = Fail
         | go (Get f) = Get (fn s => go (f s))
         | go (Put (s, f)) = Put (s, fn () => go (f ()))
         | go (Ask f) = Ask (fn e => go (f e))

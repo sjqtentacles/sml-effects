@@ -38,14 +38,14 @@ sig
   val tell       : string -> unit comp              (* Writer *)
   val throw      : string -> 'a comp                (* Exception *)
   val choose     : 'a comp * 'a comp -> 'a comp     (* Nondeterminism *)
-  val chooseList : 'a list -> 'a comp
+  val chooseList : 'a list -> 'a comp              (* [] = no result: prunes the branch *)
 
   (* ---- handlers (each eliminates one effect, forwards the others) ---- *)
   val runState  : int -> 'a comp -> ('a * int) comp
   val runReader : int -> 'a comp -> 'a comp
   val runWriter : 'a comp -> ('a * string list) comp
   val runExcept : 'a comp -> 'a outcome comp
-  val runNondet : 'a comp -> 'a list comp
+  val runNondet : 'a comp -> 'a list comp           (* forwards throw: use runExcept too *)
   val catch     : 'a comp -> (string -> 'a comp) -> 'a comp
   val run       : 'a comp -> 'a                     (* extract a fully-handled comp *)
 

@@ -23,6 +23,7 @@ datatype 'a comp =
   | Tell   of string * (unit -> 'a comp)  (* Writer *)
   | Throw  of string                      (* Exception *)
   | Choose of 'a comp * 'a comp           (* Nondeterminism *)
+  | Fail                                  (* no choices left *)
 ```
 
 `bind` grafts a continuation onto every leaf, so building a program never
@@ -38,7 +39,10 @@ run (runWriter (runState 0 program))    (* peel State, then Writer, then extract
 Because each handler forwards the effects it does not handle, the **order** in
 which you stack them is meaningful — for instance, whether mutable state set
 before a `throw` survives the exception depends on which of `runState` /
-`runExcept` is on the inside (see the demo).
+`runExcept` is on the inside (see the demo). Likewise with `choose`:
+`runExcept` inside `runNondet` records a failure per branch, while `runNondet`
+inside `runExcept` turns any `throw` into a failure of the whole search. To
+prune just one branch, use `chooseList []`.
 
 > This is the CPS/free emulation of effects: there is no native `effect`
 > keyword or delimited-continuation primitive in SML, so the continuation is
@@ -175,18 +179,18 @@ examples/
   demo.sml       State/Reader/Writer/Exception/Nondet walkthrough
 test/
   harness.sml    shared assertion harness
-  test.sml       per-effect + combined + handler-order vectors (39 checks)
+  test.sml       per-effect + combined + handler-order vectors (48 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-39 deterministic checks: a State counter program (`eval`/`exec`/`runStatePure`
+48 deterministic checks: a State counter program (`eval`/`exec`/`runStatePure`
 and `>>=` threading), Reader env injection, Writer log accumulation, Exception
 `throw`/`catch` short-circuiting, and Nondeterminism enumeration (cartesian
-products, branch pruning by `throw`); plus combined programs (State+Writer,
-Reader+State) and the handler-order semantics that decide whether state set
+products, branch pruning by `chooseList []`); plus combined programs
+(State+Writer, Reader+State, Exception+Nondeterminism) and the handler-order semantics that decide whether state set
 before a `throw` survives. Run `make all-tests` to verify identical output
 under both compilers.
 

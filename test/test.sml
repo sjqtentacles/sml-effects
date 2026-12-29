@@ -81,11 +81,32 @@ struct
       val () = checkIntList "cartesian product" ([11,21,12,22], runNondetPure ndPairs)
       val () = checkIntList "chooseList single" ([5], runNondetPure (chooseList [5]))
       val () = checkIntList "chooseList empty -> []" ([], runNondetPure (chooseList ([] : int list)))
-      (* throw prunes a branch *)
-      val ndPrune = choose (pure 1, choose (throw "x", pure 3))
-      val () = checkIntList "throw prunes branch" ([1,3], runNondetPure ndPrune)
-      val () = checkIntList "all throw -> []"
-                 ([], runNondetPure (choose (throw "a", throw "b") : int comp))
+      (* an empty choice prunes a branch *)
+      val none : int comp = chooseList []
+      val ndPrune = choose (pure 1, choose (none, pure 3))
+      val () = checkIntList "empty choice prunes branch" ([1,3], runNondetPure ndPrune)
+      val () = checkIntList "all empty -> []" ([], runNondetPure (choose (none, none)))
+      val () = checkIntList "empty choice is not caught as an exception"
+                 ([], runNondetPure (catch none (fn _ => pure 9)))
+      val () = checkIntList "bind after empty choice"
+                 ([2], runNondetPure (bind (choose (pure 1, none)) (fn x => pure (x + 1))))
+      val () = checkRaises "run (chooseList []) raises Unhandled" (fn () => run none)
+
+      (* ------------------- combined: Exception + Nondeterminism ------------------- *)
+      val () = section "combined: Exception + Nondeterminism"
+      val diskFull = choose (pure 1, throw "disk full")
+      val () = check "nondet inside: throw is forwarded to runExcept"
+                 (run (runExcept (runNondet diskFull)) = Failure "disk full")
+      val () = check "nondet inside: no throw -> Success of all results"
+                 (run (runExcept (runNondet ndPrune)) = Success [1,3])
+      val () = check "except inside: one outcome per branch"
+                 (run (runNondet (runExcept diskFull)) = [Success 1, Failure "disk full"])
+      val () = check "except inside: empty choice is not a Failure"
+                 (runNondetPure (runExcept (choose (pure 1, none))) = [Success 1])
+      val () = checkRaises "runNondetPure with an unhandled throw raises"
+                 (fn () => runNondetPure diskFull)
+      val () = check "empty choice is forwarded by the other handlers"
+                 (List.null (runNondetPure (runState 0 (runReader 0 (runWriter none)))))
 
       (* ------------------- combined: State + Writer ------------------- *)
       val () = section "combined: State + Writer"
