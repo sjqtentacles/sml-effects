@@ -86,6 +86,32 @@ struct
       val () = checkIntList "throw prunes branch" ([1,3], runNondetPure ndPrune)
       val () = checkIntList "all throw -> []"
                  ([], runNondetPure (choose (throw "a", throw "b") : int comp))
+      (* so does an empty choice *)
+      val none : int comp = chooseList []
+      val ndNone = choose (pure 1, choose (none, pure 3))
+      val () = checkIntList "empty choice prunes branch" ([1,3], runNondetPure ndNone)
+      val () = checkIntList "bind after empty choice"
+                 ([2,4], runNondetPure (bind ndNone (fn x => pure (x + 1))))
+      val () = checkInt "catch sees an empty choice" (22, run (catch none (pure o String.size)))
+      val () = check "runExcept reports an empty choice"
+                 (runExceptPure none = Failure "chooseList: no choices")
+      val () = checkRaises "run (chooseList []) raises Unhandled" (fn () => run none)
+
+      (* ------------------- combined: Exception + Nondeterminism ------------------- *)
+      val () = section "combined: Exception + Nondeterminism"
+      val diskFull = choose (pure 1, throw "disk full")
+      val () = check "runNondet drops a throw"
+                 (run (runExcept (runNondet diskFull)) = Success [1])
+      val () = check "runNondetThrow forwards a throw to runExcept"
+                 (run (runExcept (runNondetThrow diskFull)) = Failure "disk full")
+      val () = check "runNondetThrow prunes an empty choice"
+                 (run (runExcept (runNondetThrow ndNone)) = Success [1,3])
+      val () = check "except inside: one outcome per branch"
+                 (run (runNondet (runExcept diskFull)) = [Success 1, Failure "disk full"])
+      val () = checkRaises "run after runNondetThrow with an unhandled throw raises"
+                 (fn () => run (runNondetThrow diskFull))
+      val () = check "empty choice is forwarded by the other handlers"
+                 (List.null (run (runNondetThrow (runState 0 (runReader 0 (runWriter none))))))
 
       (* ------------------- combined: State + Writer ------------------- *)
       val () = section "combined: State + Writer"
